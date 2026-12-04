@@ -13036,9 +13036,9 @@
       "role": "Set, starter-deck, and DON!! printing truth; promotional rules metadata joined by card number; US market reference for non-promo printings. A transient live-source outage may use only the checked-in SHA-256 integrity-checked cache for at most seven days, and that cache must already have been validated against every currently released official Bandai set before publication."
     },
     "exchangeRate": {
-      "usdPerEur": 1.0856,
-      "observationDate": "2026-12-02",
-      "fetchedAt": "2026-12-03T02:35:26.922Z",
+      "usdPerEur": 1.0827,
+      "observationDate": "2026-12-03",
+      "fetchedAt": "2026-12-04T04:31:09.710Z",
       "seriesKey": "EXR.D.USD.EUR.SP00.A",
       "source": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=1&format=csvdata&detail=dataonly",
       "retrievalMode": "live",

@@ -149,13 +149,17 @@ export function useProductionCommunityTradingV6(
     mutationInFlightRef.current = true;
     setMutating(true);
     setError(null);
+    let saved = false;
     try {
       const result = await operation(mutationOwnerId);
+      saved = true;
       if (activeOwnerRef.current === mutationOwnerId) await load(true);
       return result;
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : 'The community change could not be saved.';
-      if (activeOwnerRef.current === mutationOwnerId) setError(message);
+      // Keep the loaded trade board visible when a write validation or rate-limit
+      // fails; callers display that error inline or via toast.
+      if (saved && activeOwnerRef.current === mutationOwnerId) setError(message);
       throw new Error(message);
     } finally {
       mutationInFlightRef.current = false;

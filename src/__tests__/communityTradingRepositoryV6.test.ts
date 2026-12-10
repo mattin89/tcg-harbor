@@ -170,4 +170,30 @@ describe('Supabase community trading repository v6', () => {
     await Promise.resolve();
     expect(removeChannel).toHaveBeenCalledWith(channel);
   });
+
+  it('explains the 20-post hourly limit when the database rate limit triggers', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: 'Trade post rate limit exceeded' },
+    });
+    const limit = vi.fn().mockResolvedValue({ data: [{ id: 'variant-1' }], error: null });
+    const is = vi.fn().mockReturnValue({ limit });
+    const contains = vi.fn().mockReturnValue({ is });
+    const select = vi.fn().mockReturnValue({ contains });
+    const client = {
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'owner-1' } }, error: null }) },
+      rpc,
+      from: vi.fn().mockReturnValue({ select }),
+    } as unknown as SupabaseClient;
+    const repository = new SupabaseCommunityTradingRepositoryV6(client);
+
+    await expect(repository.create({
+      communityId: 'community-1',
+      postKind: 'borrow_card',
+      exchangeMode: 'open',
+      primaryAssetId: 'card-op01-001-base-en',
+      quantity: 1,
+      desiredCondition: 'near_mint',
+    }, [ownedCard()], [ownedCard()], 'owner-1')).rejects.toThrow(/limit of 20 community posts per hour/i);
+  });
 });

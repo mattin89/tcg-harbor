@@ -111,7 +111,12 @@ function externalAssetIdV6(item: TradeItemRowV6 | undefined): string | null {
 function databaseErrorV6(operation: string, error: unknown): Error {
   if (error && typeof error === 'object' && 'message' in error) {
     const message = (error as { message?: unknown }).message;
-    if (typeof message === 'string' && message.trim()) return new Error(`${operation}: ${message}`);
+    if (typeof message === 'string' && message.trim()) {
+      if (message.includes('Trade post rate limit exceeded')) {
+        return new Error(`${operation}: You have reached the limit of 20 community posts per hour. Please wait before posting again.`);
+      }
+      return new Error(`${operation}: ${message}`);
+    }
   }
   return new Error(`${operation}: the database request failed.`);
 }

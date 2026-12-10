@@ -289,7 +289,17 @@ export function ProductionCommunityTradingBoardV6({
             isHighlighted={highlightedPostId === post.id}
           />
         ))}</div>}
-    <CommunityTradeCreateModalV9 open={createOpen} onClose={() => setCreateOpen(false)} communityId={communityId} collectionAssets={collectionAssets} runtime={runtime} notify={notify}/>
+    <CommunityTradeCreateModalV9
+      open={createOpen}
+      onClose={() => {
+        setCreateOpen(false);
+        runtime.clearError();
+      }}
+      communityId={communityId}
+      collectionAssets={collectionAssets}
+      runtime={runtime}
+      notify={notify}
+    />
     {inspectAsset && (
       <AssetDetailModal
         asset={inspectAsset}

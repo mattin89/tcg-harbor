@@ -103,7 +103,7 @@ export function useProductionCommunityTradingV6(
         }
         setMemberships(snapshot.memberships);
         setPosts(snapshot.posts);
-        setLoans(snapshot.loans.length > 0 ? snapshot.loans : loadLocalLoans());
+        setLoans(snapshot.loans);
         setLoadedOwnerId(expectedOwnerId);
       }
     } catch (reason) {

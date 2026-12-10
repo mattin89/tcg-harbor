@@ -9,6 +9,7 @@ import {
   marketDataMeta,
 } from '../data/demo';
 import {
+  buildMultiPointCurve,
   extractAssetAveragePrice,
   extractAssetPriceFromHistory,
   type UserCardPriceHistory,
@@ -486,7 +487,14 @@ export function AssetDetailModal({
   const hasLivePrice = priceHistory ? extractAssetPriceFromHistory(asset, 'cardmarket', priceHistory) !== null : false;
   const cardmarketDateLabel = (hasLivePrice || asset.pricing?.cardmarket?.trend != null) ? 'Daily market trend' : `${cardmarketReference?.label} · ${marketSourceDate('cardmarket')}`;
   const tcgplayerDateLabel = currentTcgplayerPrice > 0 ? 'Daily market price' : `Daily source snapshot · ${assetUsSourceDate(asset)}`;
-  const isEditable = Boolean(onUpdateQty && onSaveChanges && onRequestRemove);
+  const isSyntheticLoanAsset = Boolean(
+    asset.loan && (
+      asset.loan.role === 'borrower'
+      || asset.id.startsWith('lent-')
+      || asset.collectionItemId?.startsWith('borrowed-item-')
+    ),
+  );
+  const isEditable = Boolean(onUpdateQty && onSaveChanges && onRequestRemove) && !isSyntheticLoanAsset;
 
   const isLender = currentUserId
     ? currentUserId === asset.loan?.lenderId
@@ -498,6 +506,38 @@ export function AssetDetailModal({
     ? Boolean(asset.loan?.borrowerReturned)
     : Boolean(asset.loan?.lenderReturned);
   const isLoanFullyReturned = Boolean(asset.loan?.lenderReturned && asset.loan?.borrowerReturned);
+
+  const originalOwnerLabel = asset.loan
+    ? (
+        asset.loan.role === 'lender'
+          ? (asset.loan.lenderUsername ? `@${asset.loan.lenderUsername}` : (asset.loan.lenderName && asset.loan.lenderName !== 'You' ? asset.loan.lenderName : 'You'))
+          : (asset.loan.lenderUsername
+            ? `@${asset.loan.lenderUsername}`
+            : asset.loan.otherPartyUsername
+              ? `@${asset.loan.otherPartyUsername}`
+              : (asset.loan.lenderName || asset.loan.otherPartyName))
+      )
+    : '';
+  const counterpartyLabel = asset.loan
+    ? (asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName)
+    : '';
+
+  const loanBaselineStart = asset.loan && market === 'cardmarket' && asset.loan.lentValueAmount > 0
+    ? asset.loan.lentValueAmount
+    : undefined;
+  const loanCurve = asset.loan
+    ? buildMultiPointCurve([asset], market, '1M', priceHistory, new Date(), {
+        startDate: asset.loan.lentAt,
+        baselineStartValue: loanBaselineStart,
+      })
+    : null;
+  const loanStartPrice = loanCurve?.points[0] ?? 0;
+  const loanLatestPrice = loanCurve
+    ? (loanCurve.points[loanCurve.observedEndIndex] ?? loanStartPrice)
+    : 0;
+  const loanWindowTrendPct = loanCurve && loanStartPrice > 0
+    ? ((loanLatestPrice - loanStartPrice) / loanStartPrice) * 100
+    : (loanCurve && loanStartPrice === 0 && loanLatestPrice === 0 ? 0 : null);
 
   const eyebrowText = asset.loan
     ? (asset.loan.role === 'lender' ? 'Lent card · Active loan' : 'Borrowed card · Active loan')
@@ -565,7 +605,7 @@ export function AssetDetailModal({
                   <Icon name={asset.loan.role === 'lender' ? 'trade' : 'refresh'} size={18} />
                   <strong>
                     {asset.loan.role === 'lender' ? 'Lent to' : 'Borrowed from'}{' '}
-                    {asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}
+                    {counterpartyLabel}
                   </strong>
                 </span>
                 <Chip tone={isLoanFullyReturned ? 'neutral' : peerConfirmedReturn ? 'gold' : 'blue'}>
@@ -578,11 +618,19 @@ export function AssetDetailModal({
               </div>
               <div className="loan-meta-grid">
                 <div>
-                  <span>Date lent</span>
+                  <span>Original owner</span>
+                  <strong>{originalOwnerLabel}</strong>
+                </div>
+                <div>
+                  <span>{asset.loan.role === 'lender' ? 'Lent to' : 'Borrower'}</span>
+                  <strong>{asset.loan.role === 'lender' ? counterpartyLabel : 'You'}</strong>
+                </div>
+                <div>
+                  <span>{asset.loan.role === 'lender' ? 'Date lent' : 'Date borrowed'}</span>
                   <strong>{new Date(asset.loan.lentAt).toLocaleDateString()}</strong>
                 </div>
                 <div>
-                  <span>Value when lent</span>
+                  <span>Value at loan start</span>
                   <strong>{formatMoney(asset.loan.lentValueAmount, 'EUR')}</strong>
                 </div>
               </div>
@@ -657,12 +705,23 @@ export function AssetDetailModal({
             <div className="detail-chart">
               <header>
                 <div>
-                  <strong>Trend comparison</strong>
-                  <small>Current trend vs 30-day rolling average</small>
+                  <strong>{asset.loan ? 'Loan 1-month price window' : 'Trend comparison'}</strong>
+                  <small>
+                    {asset.loan
+                      ? `1-month window from ${new Date(asset.loan.lentAt).toLocaleDateString()}`
+                      : 'Current trend vs 30-day rolling average'}
+                  </small>
                 </div>
-                <Trend value={asset.change[market]['1M']} />
+                <Trend value={asset.loan ? loanWindowTrendPct : asset.change[market]['1M']} />
               </header>
-              <PriceChart assets={[asset]} market={market} period="1M" priceHistory={priceHistory} />
+              <PriceChart
+                assets={[asset]}
+                market={market}
+                period="1M"
+                priceHistory={priceHistory}
+                startDate={asset.loan?.lentAt}
+                baselineStartValue={loanBaselineStart}
+              />
             </div>
           )}
           <dl className="detail-facts">
@@ -709,11 +768,15 @@ export function AssetDetailModal({
             {asset.loan && (
               <>
                 <div>
-                  <dt>Date lent</dt>
+                  <dt>Original owner</dt>
+                  <dd>{originalOwnerLabel}</dd>
+                </div>
+                <div>
+                  <dt>{asset.loan.role === 'lender' ? 'Date lent' : 'Date borrowed'}</dt>
                   <dd>{new Date(asset.loan.lentAt).toLocaleDateString()}</dd>
                 </div>
                 <div>
-                  <dt>Value when lent</dt>
+                  <dt>Value at loan start</dt>
                   <dd>{formatMoney(asset.loan.lentValueAmount, 'EUR')}</dd>
                 </div>
               </>

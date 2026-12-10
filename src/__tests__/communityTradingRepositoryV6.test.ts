@@ -196,4 +196,85 @@ describe('Supabase community trading repository v6', () => {
       desiredCondition: 'near_mint',
     }, [ownedCard()], [ownedCard()], 'owner-1')).rejects.toThrow(/limit of 20 community posts per hour/i);
   });
+
+  it('resolves catalogAssetId and card metadata when loading community card loans', async () => {
+    const queryResult = (data: unknown) => {
+      const chain: any = {
+        select: () => chain,
+        eq: () => chain,
+        in: () => chain,
+        is: () => chain,
+        or: () => chain,
+        order: () => chain,
+        limit: () => Promise.resolve({ data, error: null }),
+        then: (resolve: (val: unknown) => void) => Promise.resolve({ data, error: null }).then(resolve),
+      };
+      return chain;
+    };
+
+    const client = {
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'borrower-1' } }, error: null }) },
+      from: vi.fn((table: string) => {
+        if (table === 'community_memberships') {
+          return queryResult([{ community_id: 'comm-1', user_id: 'borrower-1', role: 'member', status: 'active' }]);
+        }
+        if (table === 'trade_posts') return queryResult([]);
+        if (table === 'community_member_profiles') {
+          return queryResult([
+            { community_id: 'comm-1', user_id: 'lender-1', username: 'owner_alice', display_name: 'Alice' },
+            { community_id: 'comm-1', user_id: 'borrower-1', username: 'borrower_bob', display_name: 'Bob' },
+          ]);
+        }
+        if (table === 'community_card_loans') {
+          return queryResult([{
+            id: 'loan-1',
+            trade_post_id: 'post-1',
+            community_id: 'comm-1',
+            lender_id: 'lender-1',
+            borrower_id: 'borrower-1',
+            card_variant_id: 'uuid-variant-99',
+            condition: 'near_mint',
+            language: 'EN',
+            quantity: 1,
+            source_collection_item_id: null,
+            lent_at: '2026-12-10T10:00:00.000Z',
+            lent_value_amount: '22.89',
+            lent_value_currency: 'EUR',
+            lender_returned_at: null,
+            borrower_returned_at: null,
+            status: 'active',
+            card_variant: {
+              external_identifiers: { tcg_harbor_asset_id: 'card-optcg-003530416ed3db58cec0' },
+              variant_name: 'Standard',
+              language: 'EN',
+              image_url: 'https://example.test/mamaragan.jpg',
+              card: {
+                card_number: 'OP15-078',
+                name: 'Mamaragan',
+                rarity: 'R',
+                image_url: 'https://example.test/mamaragan.jpg',
+                card_set: { code: 'OP15-EB04', name: 'Adventure on Kami Island' },
+              },
+            },
+          }]);
+        }
+        return queryResult([]);
+      }),
+    } as unknown as SupabaseClient;
+
+    const repository = new SupabaseCommunityTradingRepositoryV6(client);
+    const snapshot = await repository.load('borrower-1');
+
+    expect(snapshot.loans).toHaveLength(1);
+    expect(snapshot.loans[0]).toMatchObject({
+      id: 'loan-1',
+      cardVariantId: 'uuid-variant-99',
+      catalogAssetId: 'card-optcg-003530416ed3db58cec0',
+      cardName: 'Mamaragan',
+      cardImageUrl: 'https://example.test/mamaragan.jpg',
+      lenderUsername: 'owner_alice',
+      borrowerUsername: 'borrower_bob',
+      lentValueAmount: 22.89,
+    });
+  });
 });

@@ -315,6 +315,39 @@ describe('cardPriceHistory', () => {
       expect(result.cardmarket['2026-09-16']['holding-123']).toBe(40.97);
       expect(result.cardmarket['2026-09-16']['card-canonical-456']).toBe(40.97);
     });
+
+    it('builds a 1-month window starting from loan startDate with baseline lent value', () => {
+      const asset = mockAsset({
+        id: 'borrowed-loan-1',
+        catalogId: 'card-1',
+        quantity: 1,
+        quote: { cardmarket: 15, tcgplayer: null },
+        pricing: mockPricing({ cardmarket: { trend: 15 } }),
+      });
+      const history: UserCardPriceHistory = {
+        cardmarket: {
+          '2026-09-09': { 'card-1': 12 },
+          '2026-09-10': { 'card-1': 14 },
+        },
+        tcgplayer: {},
+      };
+
+      const loanStart = new Date(2026, 8, 5); // 2026-09-05 (6 days before fixedToday 2026-09-11)
+      const result = buildMultiPointCurve([asset], 'cardmarket', '1M', history, fixedToday, {
+        startDate: loanStart,
+        baselineStartValue: 10,
+      });
+
+      expect(result.points).toHaveLength(30);
+      expect(result.dates[0]).toBe('2026-09-05');
+      expect(result.dates[29]).toBe('2026-10-04');
+      expect(result.observedEndIndex).toBe(6); // 2026-09-11
+      expect(result.points[0]).toBe(10); // anchored to baseline lent value
+      expect(result.points[4]).toBe(12); // 2026-09-09
+      expect(result.points[5]).toBe(14); // 2026-09-10
+      expect(result.points[6]).toBe(15); // 2026-09-11 (today)
+      expect(result.points[29]).toBe(15); // carried forward across remainder of 1-month window
+    });
   });
 
   describe('storage serialization', () => {

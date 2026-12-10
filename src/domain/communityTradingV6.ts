@@ -13,7 +13,18 @@ export interface CardLoanSummary {
   readonly borrowerName: string;
   readonly borrowerUsername?: string;
   readonly cardVariantId?: string;
+  readonly catalogAssetId?: string;
   readonly sourceCollectionItemId?: string;
+  readonly condition?: string;
+  readonly language?: string;
+  readonly quantity?: number;
+  readonly cardName?: string;
+  readonly cardNumber?: string;
+  readonly cardSetName?: string;
+  readonly cardSetCode?: string;
+  readonly cardRarity?: string;
+  readonly cardVariantName?: string;
+  readonly cardImageUrl?: string;
   readonly role: 'lender' | 'borrower';
   readonly otherPartyId: string;
   readonly otherPartyName: string;

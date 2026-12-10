@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { DemoAsset, Market, Store } from '../data/demo';
 import { catalogAssets } from '../data/demo';
-import type { UserCardPriceHistory } from '../domain/cardPriceHistory';
+import { extractAssetAveragePrice, type UserCardPriceHistory } from '../domain/cardPriceHistory';
 import {
   availableTradeQuantityV8,
   initialsV6,
@@ -240,7 +240,13 @@ export function ProductionCommunityTradingBoardV6({
     try {
       const primary = assetForV6(post.primaryAssetId, collectionAssets);
       const ownedMatch = collectionAssets.find((a) => (
-        a.kind === 'card' && !a.loan && (a.id === post.primaryAssetId || (primary && a.name === primary.name && a.setCode === primary.setCode && a.number === primary.number))
+        a.kind === 'card'
+        && !a.loan
+        && (a.catalogId === post.primaryAssetId || a.id === post.primaryAssetId)
+      )) ?? collectionAssets.find((a) => (
+        a.kind === 'card'
+        && !a.loan
+        && Boolean(primary && a.name === primary.name && a.setCode === primary.setCode && a.number === primary.number)
       ));
       await runtime.offerToLend(post.id, ownedMatch?.collectionItemId);
       notify('Your offer to lend this card has been sent to the player.');
@@ -252,7 +258,10 @@ export function ProductionCommunityTradingBoardV6({
   const handleAcceptLoan = async (post: CommunityTradePostV6, offer: LendingOfferSummary) => {
     try {
       const primary = assetForV6(post.primaryAssetId, collectionAssets);
-      const value = primary?.quote.cardmarket ?? primary?.pricing?.cardmarket?.trend ?? 0;
+      const averagePrice = primary ? extractAssetAveragePrice(primary, 'cardmarket', priceHistory) : 0;
+      const value = averagePrice > 0
+        ? averagePrice
+        : (primary?.quote.cardmarket ?? primary?.pricing?.cardmarket?.trend ?? primary?.pricing?.cardmarket?.low ?? 0);
       await runtime.acceptLendingOffer(offer.id, post.id, value);
       notify(`Loan confirmed with @${offer.lenderUsername ?? offer.lenderName}! Card added to your Borrowed collection.`);
     } catch (reason) {

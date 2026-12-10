@@ -82,10 +82,36 @@ export function Trend({ value, suffix = '%' }: { value: number | null; suffix?: 
   return <span className={`trend ${positive ? 'trend-positive' : 'trend-negative'}`}><Icon name={positive ? 'arrow-up' : 'arrow-down'} size={14} />{positive ? '+' : ''}{value.toFixed(2)}{suffix}</span>;
 }
 
-export function PriceChart({ assets, market, period, compact = false, priceHistory }: { assets: DemoAsset[]; market: Market; period: Period; compact?: boolean; priceHistory?: UserCardPriceHistory }) {
+export function PriceChart({
+  assets,
+  market,
+  period,
+  compact = false,
+  priceHistory,
+  startDate,
+  baselineStartValue,
+}: {
+  assets: DemoAsset[];
+  market: Market;
+  period: Period;
+  compact?: boolean;
+  priceHistory?: UserCardPriceHistory;
+  startDate?: string | Date;
+  baselineStartValue?: number;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const id = useId();
-  const curve = useMemo(() => buildMultiPointCurve(assets, market, period, priceHistory), [assets, market, period, priceHistory]);
+  const curve = useMemo(
+    () => buildMultiPointCurve(
+      assets,
+      market,
+      period,
+      priceHistory,
+      new Date(),
+      startDate ? { startDate, baselineStartValue } : undefined,
+    ),
+    [assets, market, period, priceHistory, startDate, baselineStartValue],
+  );
   const points = curve.points;
   const min = Math.min(...points) * 0.998;
   const max = Math.max(...points) * 1.002;
@@ -98,7 +124,7 @@ export function PriceChart({ assets, market, period, compact = false, priceHisto
   }));
   const line = coords.map((point, i) => `${i ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
   const area = `${line} L1000,280 L0,280 Z`;
-  const active = coords[hover ?? coords.length - 1];
+  const active = coords[hover ?? curve.observedEndIndex];
   const start = points[0] ?? 0;
   const diff = active.value - start;
   const pct = start > 0 ? ((active.value - start) / start) * 100 : (start === 0 && active.value === 0 ? 0 : null);

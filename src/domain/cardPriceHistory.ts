@@ -163,15 +163,21 @@ export interface MultiPointCurveResult {
   readonly dates: string[];
   readonly labels: string[];
   readonly curvePoints: MultiPointCurvePoint[];
+  readonly observedEndIndex: number;
+}
+
+export interface MultiPointCurveOptions {
+  readonly startDate?: string | Date;
+  readonly baselineStartValue?: number;
 }
 
 /**
  * Computes exact daily points across the requested period window:
  * - 1D: exactly 2 points (yesterday and today)
  * - 1W: exactly 7 points (6 days ago through today)
- * - 1M: exactly 30 points (29 days ago through today)
+ * - 1M: exactly 30 points (29 days ago through today, or 30 days starting at options.startDate)
  *
- * For any previous day with no recorded values in user history, evaluates to 0.
+ * For any previous day with no recorded values in user history, carries over known prices.
  */
 export function buildMultiPointCurve(
   assets: readonly DemoAsset[],
@@ -179,6 +185,7 @@ export function buildMultiPointCurve(
   period: Period,
   history?: UserCardPriceHistory,
   referenceDate: Date = new Date(),
+  options?: MultiPointCurveOptions,
 ): MultiPointCurveResult {
   const dayCount = period === '1D' ? 2 : period === '1W' ? 7 : 30;
   const refYear = referenceDate.getFullYear();
@@ -202,16 +209,37 @@ export function buildMultiPointCurve(
   }
   todayValue = Math.round(todayValue * 100) / 100;
 
+  const parsedStart = options?.startDate
+    ? (options.startDate instanceof Date ? options.startDate : new Date(options.startDate))
+    : null;
+  const useCustomStart = Boolean(parsedStart && Number.isFinite(parsedStart.getTime()));
+  let observedEndIndex = useCustomStart ? -1 : dayCount - 1;
+
   for (let index = 0; index < dayCount; index++) {
-    const offset = -(dayCount - 1 - index);
-    const dateObj = new Date(refYear, refMonth, refDay + offset);
+    const dateObj = useCustomStart
+      ? new Date(parsedStart!.getFullYear(), parsedStart!.getMonth(), parsedStart!.getDate() + index)
+      : new Date(refYear, refMonth, refDay - (dayCount - 1 - index));
     const dateStr = formatCalendarDate(dateObj);
     const label = formatPointDateLabel(dateStr, todayStr, yesterdayStr);
     dateStrings.push(dateStr);
     labels.push(label);
 
+    if (useCustomStart && dateStr > todayStr) {
+      rawValues.push(null);
+      continue;
+    }
+
+    if (useCustomStart) {
+      observedEndIndex = index;
+    }
+
     if (dateStr === todayStr) {
-      rawValues.push(todayValue);
+      const val = todayValue > 0
+        ? todayValue
+        : (index === 0 && options?.baselineStartValue && options.baselineStartValue > 0
+          ? Math.round(options.baselineStartValue * 100) / 100
+          : todayValue);
+      rawValues.push(val);
     } else {
       const recordedDayPrices = marketHistory[dateStr];
       if (recordedDayPrices && Object.keys(recordedDayPrices).length > 0) {
@@ -221,7 +249,15 @@ export function buildMultiPointCurve(
           const recordedPrice = recordedDayPrices[asset.id] ?? (asset.catalogId ? recordedDayPrices[asset.catalogId] : undefined) ?? 0;
           dayValue += recordedPrice * asset.quantity;
         }
-        rawValues.push(dayValue > 0 ? Math.round(dayValue * 100) / 100 : null);
+        if (dayValue > 0) {
+          rawValues.push(Math.round(dayValue * 100) / 100);
+        } else if (index === 0 && options?.baselineStartValue && options.baselineStartValue > 0) {
+          rawValues.push(Math.round(options.baselineStartValue * 100) / 100);
+        } else {
+          rawValues.push(null);
+        }
+      } else if (index === 0 && options?.baselineStartValue && options.baselineStartValue > 0) {
+        rawValues.push(Math.round(options.baselineStartValue * 100) / 100);
       } else {
         rawValues.push(null);
       }
@@ -248,6 +284,7 @@ export function buildMultiPointCurve(
     dates: curvePoints.map((p) => p.date),
     labels: curvePoints.map((p) => p.label),
     curvePoints,
+    observedEndIndex: Math.max(0, observedEndIndex),
   };
 }
 

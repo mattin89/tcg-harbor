@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DemoAsset } from '../data/demo';
 import type { CommunityTradePostV6, LendingOfferSummary } from '../domain/communityTradingV6';
 import {
+  applyLoansToAssets,
   confirmLoanReturn,
   createBorrowedAsset,
   createLoanFromOffer,
@@ -206,5 +207,71 @@ describe('cardLoansManager', () => {
     expect(restored.purchasePrice).toBe(45.0);
     expect(restored.note).toBe('My favorite deck card from tournament 2024');
     expect(restored.acquisitionLots).toHaveLength(1);
+  });
+
+  it('shows lent cards even when sourceCollectionItemId is missing or card is absent from collection_items', () => {
+    const catalogCard: DemoAsset = {
+      ...dummyLenderAsset,
+      id: 'card-optcg-nami-016',
+      catalogId: 'card-optcg-nami-016',
+      collectionItemId: undefined,
+      imageUrl: 'https://example.test/nami.jpg',
+    };
+
+    const loanFromDbWithoutSourceItem = {
+      id: 'loan-db-1',
+      communityId: 'comm-dresden',
+      lenderId: 'user-lender',
+      lenderName: 'lender_larry',
+      lenderUsername: 'lender_larry',
+      borrowerId: 'user-borrower',
+      borrowerName: 'borrower_ben',
+      borrowerUsername: 'borrower_ben',
+      cardVariantId: 'uuid-variant-1',
+      catalogAssetId: 'card-optcg-nami-016',
+      sourceCollectionItemId: undefined,
+      quantity: 1,
+      role: 'lender' as const,
+      otherPartyId: 'user-borrower',
+      otherPartyName: 'borrower_ben',
+      otherPartyUsername: 'borrower_ben',
+      lentAt: '2026-12-10T10:00:00.000Z',
+      lentValueAmount: 65.5,
+      lentValueCurrency: 'EUR',
+      lenderReturned: false,
+      borrowerReturned: false,
+      status: 'active' as const,
+    };
+
+    // Case 1: Lender did not have the card in collection_items
+    const lenderResultNoOwned = applyLoansToAssets([], [loanFromDbWithoutSourceItem], [catalogCard], 'user-lender');
+    const lentWithoutOwned = filterAssetsByTab(lenderResultNoOwned, 'lent');
+    expect(lentWithoutOwned).toHaveLength(1);
+    expect(lentWithoutOwned[0].name).toBe('Nami');
+    expect(lentWithoutOwned[0].imageUrl).toBe('https://example.test/nami.jpg');
+    expect(lentWithoutOwned[0].catalogId).toBe('card-optcg-nami-016');
+
+    // Case 2: Lender owns 3 copies under production holding-* id and lends 1
+    const ownedThreeCopies: DemoAsset = {
+      ...catalogCard,
+      id: 'holding-item-123',
+      collectionItemId: 'item-123',
+      quantity: 3,
+    };
+    const lenderResultOwned = applyLoansToAssets([ownedThreeCopies], [loanFromDbWithoutSourceItem], [catalogCard], 'user-lender');
+    expect(filterAssetsByTab(lenderResultOwned, 'card')).toHaveLength(1);
+    expect(filterAssetsByTab(lenderResultOwned, 'card')[0].quantity).toBe(2);
+    expect(filterAssetsByTab(lenderResultOwned, 'lent')).toHaveLength(1);
+    expect(filterAssetsByTab(lenderResultOwned, 'lent')[0].quantity).toBe(1);
+    expect(filterAssetsByTab(lenderResultOwned, 'lent')[0].imageUrl).toBe('https://example.test/nami.jpg');
+
+    // Case 3: Borrower sees full card art, name, catalogId, and original owner
+    const borrowerResult = applyLoansToAssets([], [loanFromDbWithoutSourceItem], [catalogCard], 'user-borrower');
+    const borrowed = filterAssetsByTab(borrowerResult, 'borrowed');
+    expect(borrowed).toHaveLength(1);
+    expect(borrowed[0].name).toBe('Nami');
+    expect(borrowed[0].imageUrl).toBe('https://example.test/nami.jpg');
+    expect(borrowed[0].catalogId).toBe('card-optcg-nami-016');
+    expect(borrowed[0].loan?.lenderUsername).toBe('lender_larry');
   });
 });

@@ -98,7 +98,7 @@ function relationV6<T>(value: T | T[] | null | undefined): T | null {
   return value ?? null;
 }
 
-function externalAssetIdV6(item: TradeItemRowV6 | undefined): string | null {
+function externalAssetIdV6(item: Pick<TradeItemRowV6, 'card_variant'> | undefined): string | null {
   const variant = relationV6(item?.card_variant);
   const identifiers = variant?.external_identifiers;
   if (!identifiers) return null;
@@ -229,10 +229,31 @@ export class SupabaseCommunityTradingRepositoryV6 {
         : Promise.resolve({ data: [], error: null }),
       this.client
         .from('community_card_loans')
-        .select('id,trade_post_id,community_id,lender_id,borrower_id,card_variant_id,condition,language,quantity,source_collection_item_id,lent_at,lent_value_amount,lent_value_currency,lender_returned_at,borrower_returned_at,status')
+        .select(`
+          id,trade_post_id,community_id,lender_id,borrower_id,card_variant_id,
+          condition,language,quantity,source_collection_item_id,lent_at,
+          lent_value_amount,lent_value_currency,lender_returned_at,borrower_returned_at,status,
+          card_variant:card_variants!community_card_loans_card_variant_id_fkey(
+            external_identifiers,
+            variant_name,
+            language,
+            image_url,
+            card:cards!card_variants_card_id_fkey(
+              card_number,
+              name,
+              rarity,
+              image_url,
+              card_set:card_sets!cards_set_game_fk(
+                code,
+                name
+              )
+            )
+          )
+        `)
         .or(`lender_id.eq.${expectedOwnerId},borrower_id.eq.${expectedOwnerId}`)
         .order('created_at', { ascending: false }),
     ]);
+    if (loansResult.error) throw databaseErrorV6('Load community card loans', loansResult.error);
 
     const offerLenderIds = (offersResult.data ?? []).map((o: { lender_id: string }) => o.lender_id);
     const loanParticipantIds = (loansResult.data ?? []).flatMap((l: { lender_id: string; borrower_id: string }) => [l.lender_id, l.borrower_id]);
@@ -327,23 +348,49 @@ export class SupabaseCommunityTradingRepositoryV6 {
       for (const row of (loansResult.data as any[])) {
         const isLender = row.lender_id === expectedOwnerId;
         const otherPartyId = isLender ? row.borrower_id : row.lender_id;
-        const otherProfile = profileByUserId.get(otherPartyId);
+        const otherProfile = profileByCommunityAndUserId.get(`${row.community_id}:${otherPartyId}`)
+          ?? profileByUserId.get(otherPartyId);
         const otherPartyUsername = otherProfile?.username || undefined;
         const otherPartyName = otherPartyUsername || otherProfile?.displayName || 'Community Member';
-        const myProfile = profileByUserId.get(expectedOwnerId);
+        const myProfile = profileByCommunityAndUserId.get(`${row.community_id}:${expectedOwnerId}`)
+          ?? profileByUserId.get(expectedOwnerId);
+        const lenderProfile = profileByCommunityAndUserId.get(`${row.community_id}:${row.lender_id}`)
+          ?? profileByUserId.get(row.lender_id);
+        const borrowerProfile = profileByCommunityAndUserId.get(`${row.community_id}:${row.borrower_id}`)
+          ?? profileByUserId.get(row.borrower_id);
+        const variant = relationV6(row.card_variant);
+        const card = relationV6(variant?.card);
+        const cardSet = relationV6(card?.card_set);
+        const catalogAssetId = externalAssetIdV6({ card_variant: row.card_variant }) ?? undefined;
+        const myName = myProfile?.username || myProfile?.displayName || 'You';
+        const lenderUsername = lenderProfile?.username || undefined;
+        const borrowerUsername = borrowerProfile?.username || undefined;
 
         loans.push({
           id: row.id,
           tradePostId: row.trade_post_id ?? undefined,
           communityId: row.community_id,
           lenderId: row.lender_id,
-          lenderName: isLender ? (myProfile?.username || 'You') : otherPartyName,
-          lenderUsername: isLender ? myProfile?.username : otherPartyUsername,
+          lenderName: isLender ? myName : (lenderUsername || lenderProfile?.displayName || otherPartyName),
+          lenderUsername: isLender ? myProfile?.username : lenderUsername,
           borrowerId: row.borrower_id,
-          borrowerName: isLender ? otherPartyName : (myProfile?.username || 'You'),
-          borrowerUsername: isLender ? otherPartyUsername : myProfile?.username,
+          borrowerName: isLender ? (borrowerUsername || borrowerProfile?.displayName || otherPartyName) : myName,
+          borrowerUsername: isLender ? borrowerUsername : myProfile?.username,
           cardVariantId: row.card_variant_id,
+          catalogAssetId,
           sourceCollectionItemId: row.source_collection_item_id ?? undefined,
+          condition: typeof row.condition === 'string' ? row.condition : undefined,
+          language: typeof (variant?.language ?? row.language) === 'string' ? (variant?.language ?? row.language) : undefined,
+          quantity: Number(row.quantity) || 1,
+          cardName: typeof card?.name === 'string' ? card.name : undefined,
+          cardNumber: typeof card?.card_number === 'string' ? card.card_number : undefined,
+          cardSetName: typeof cardSet?.name === 'string' ? cardSet.name : undefined,
+          cardSetCode: typeof cardSet?.code === 'string' ? cardSet.code : undefined,
+          cardRarity: typeof card?.rarity === 'string' ? card.rarity : undefined,
+          cardVariantName: typeof variant?.variant_name === 'string' ? variant.variant_name : undefined,
+          cardImageUrl: (typeof variant?.image_url === 'string' && variant.image_url)
+            || (typeof card?.image_url === 'string' && card.image_url)
+            || undefined,
           role: isLender ? 'lender' : 'borrower',
           otherPartyId,
           otherPartyName,

@@ -65,12 +65,10 @@ import {
   type ProductionCommunityTradingRuntimeV6,
 } from './services/supabase/useProductionCommunityTradingV6';
 import {
+  applyLoansToAssets,
   confirmLoanReturn,
-  createBorrowedAsset,
   filterAssetsByTab,
   loadLocalLoans,
-  markAssetAsLent,
-  restoreReturnedAsset,
   saveLocalLoans,
 } from './domain/cardLoansManager';
 import type { CardLoanSummary } from './domain/communityTradingV6';
@@ -489,7 +487,7 @@ export default function App({ identity, guest }: AppProps = {}) {
     : path.startsWith('/collection/add')
     ? <AddItemsPage key={`add-items:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} />
     : path === '/collection'
-      ? <CollectionPage key={`collection:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} productionTrading={productionCommunityTrading} currentUserId={identity?.userId} />
+      ? <CollectionPage key={`collection:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} productionTrading={identity ? productionCommunityTrading : undefined} currentUserId={identity?.userId} />
       : path === '/market-comparison'
         ? <MarketComparisonPage market={market} priceHistory={cardPriceHistory} />
       : path === '/stores'
@@ -777,77 +775,16 @@ function CollectionPage({
   const [localLoansTick, setLocalLoansTick] = useState(0);
 
   const allLoans = useMemo(() => {
-    if (productionTrading?.loans && productionTrading.loans.length > 0) {
+    if (productionTrading) {
       return productionTrading.loans;
     }
     return loadLocalLoans();
-  }, [productionTrading?.loans, localLoansTick]);
+  }, [productionTrading, productionTrading?.loans, localLoansTick]);
 
-  const effectiveAssets = useMemo(() => {
-    const activeLoans = allLoans.filter((l) => l.status === 'active');
-
-    const lentItemIds = new Map<string, CardLoanSummary>();
-    const lentVariantIds = new Map<string, CardLoanSummary>();
-
-    for (const loan of activeLoans) {
-      const isLender = currentUserId
-        ? loan.lenderId === currentUserId
-        : loan.role === 'lender' || loan.lenderId === 'demo-user';
-      if (isLender) {
-        if (loan.sourceCollectionItemId) {
-          lentItemIds.set(loan.sourceCollectionItemId, loan);
-        }
-        if (loan.cardVariantId) {
-          lentVariantIds.set(loan.cardVariantId, loan);
-        }
-      }
-    }
-
-    const mappedOwned: DemoAsset[] = assets.map((asset) => {
-      const loan = (asset.collectionItemId && lentItemIds.get(asset.collectionItemId))
-        || lentVariantIds.get(asset.id)
-        || (asset.loan?.status === 'active' && (asset.loan.role === 'lender' || (currentUserId && asset.loan.lenderId === currentUserId)) ? asset.loan : undefined);
-
-      if (loan) {
-        return markAssetAsLent(asset, loan);
-      }
-      if (asset.loan && asset.loan.status === 'returned') {
-        return restoreReturnedAsset(asset);
-      }
-      return asset;
-    });
-
-    const borrowedAssets: DemoAsset[] = [];
-    for (const loan of activeLoans) {
-      const isBorrower = currentUserId
-        ? loan.borrowerId === currentUserId
-        : loan.role === 'borrower' || loan.borrowerId === 'demo-user' || loan.borrowerId === 'user-me';
-      if (isBorrower) {
-        const catalogCard = catalogAssets.find((c) => c.id === loan.cardVariantId)
-          ?? assets.find((a) => a.id === loan.cardVariantId)
-          ?? {
-            id: loan.cardVariantId || 'borrowed-fallback',
-            name: 'Borrowed Card',
-            set: 'One Piece Card Game',
-            setCode: 'OP',
-            number: '',
-            rarity: 'Card',
-            variant: 'Standard',
-            kind: 'card' as const,
-            condition: 'Near Mint',
-            language: 'EN',
-            quantity: 1,
-            color: 'red',
-            addedAt: loan.lentAt,
-            quote: { cardmarket: loan.lentValueAmount, tcgplayer: loan.lentValueAmount },
-            change: { cardmarket: { '1D': 0, '1W': 0, '1M': 0 }, tcgplayer: { '1D': 0, '1W': 0, '1M': 0 } },
-          };
-        borrowedAssets.push(createBorrowedAsset(catalogCard, loan));
-      }
-    }
-
-    return [...mappedOwned, ...borrowedAssets];
-  }, [assets, allLoans, currentUserId]);
+  const effectiveAssets = useMemo(
+    () => applyLoansToAssets(assets, allLoans, catalogAssets, currentUserId),
+    [assets, allLoans, currentUserId],
+  );
 
   const cardsCount = filterAssetsByTab(effectiveAssets, 'card').length;
   const sealedCount = filterAssetsByTab(effectiveAssets, 'sealed').length;
@@ -965,6 +902,9 @@ function CollectionPage({
 
   const saveChanges = async () => {
     if (!selected) return;
+    if (selected.loan?.role === 'borrower' || selected.id.startsWith('lent-') || selected.collectionItemId?.startsWith('borrowed-item-')) {
+      return;
+    }
     const privateNote = noteDraft.trim() || undefined;
     if (productionCollection) {
       try {
@@ -1056,7 +996,7 @@ function CollectionPage({
     </section>
     {filtersOpen && <section className="filter-panel"><label>Set<select value={setFilter} onChange={(event) => setSetFilter(event.target.value)}><option value="all">All sets</option>{uniqueSets.map((set) => <option key={set}>{set}</option>)}</select></label><label>{tab === 'card' ? 'Rarity' : 'Product availability'}<select value={rarity} onChange={(event) => setRarity(event.target.value)}><option value="all">All</option>{rarities.map((value) => <option key={value}>{value}</option>)}</select></label><label>Condition<select><option>All conditions</option><option>Near Mint</option><option>Excellent</option></select></label><label>Language<select value={languageFilter} onChange={(event) => setLanguageFilter(event.target.value)}><option value="all">All languages</option><option value="English">English</option><option value="Japanese">Japanese</option><option value="French">French</option><option value="Chinese">Chinese</option><option value="Korean">Korean</option></select></label><Button variant="ghost" onClick={() => { setSetFilter('all'); setRarity('all'); setLanguageFilter('all'); }}>Clear filters</Button></section>}
     <div className="result-meta"><span><strong>{visible.length}</strong> {tab === 'card' ? 'card entries' : tab === 'sealed' ? 'sealed products' : tab === 'lent' ? 'lent cards' : 'borrowed cards'}</span><MarketDataBadge compact /></div>
-    {visible.length === 0 ? <EmptyState icon="search" title="No matching holdings" detail="Try removing a filter or search for another card." action={<Button variant="secondary" onClick={() => { setQuery(''); setSetFilter('all'); setRarity('all'); setLanguageFilter('all'); }}>Clear search</Button>} /> : view === 'grid' ? <div className="asset-grid">{visible.map((asset) => <button className="asset-card" key={asset.id} onClick={() => openAsset(asset)}><CardArt asset={asset} size="lg"/><div className="asset-card-body"><div className="asset-labels"><Chip tone="neutral">{asset.setCode}</Chip>{asset.language && asset.language !== 'English' && <Chip tone={asset.language === 'Japanese' ? 'violet' : asset.language === 'French' ? 'azure' : asset.language === 'Chinese' ? 'gold' : asset.language === 'Korean' ? 'blue' : 'neutral'}>{asset.language}</Chip>}{asset.variant !== 'Standard' && <Chip tone="gold">{asset.variant}</Chip>}{asset.loan && <Chip tone={asset.loan.role === 'lender' ? 'blue' : 'gold'}>{asset.loan.role === 'lender' ? 'Lent' : 'Borrowed'}</Chip>}</div><h3>{asset.name}</h3><p>{asset.number ?? asset.productType} · {asset.rarity}</p>{asset.loan ? <div className="loan-card-info"><div><span>{asset.loan.role === 'lender' ? 'Lent to: ' : 'Borrowed from: '}</span><strong>{asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}</strong></div><div><span>Lent on: </span><strong>{new Date(asset.loan.lentAt).toLocaleDateString()}</strong></div><div><span>Initial value: </span><em>{formatMoney(asset.loan.lentValueAmount, 'EUR')}</em></div></div> : <div className="asset-price"><span><strong>{formatMoney(assetUnitPrice(asset), market)}</strong><small>Unit reference</small></span><Trend value={asset.change[market]['1M']} /></div>}<footer><span>Qty <strong>{asset.quantity}</strong></span><span>{asset.loan ? (asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? '✓ Return confirmed' : 'Awaiting return') : (asset.loan.borrowerReturned ? '✓ Return confirmed' : 'Awaiting return')) : <>Total <strong>{formatMoney(assetUnitPrice(asset) === null ? null : assetUnitPrice(asset)! * asset.quantity, market)}</strong></>}</span></footer>{!asset.loan && assetUnitPrice(asset) === null && <div className="missing-price"><Icon name="info"/>Market price unavailable</div>}</div></button>)}</div>
+    {visible.length === 0 ? <EmptyState icon="search" title="No matching holdings" detail="Try removing a filter or search for another card." action={<Button variant="secondary" onClick={() => { setQuery(''); setSetFilter('all'); setRarity('all'); setLanguageFilter('all'); }}>Clear search</Button>} /> : view === 'grid' ? <div className="asset-grid">{visible.map((asset) => <button className="asset-card" key={asset.id} onClick={() => openAsset(asset)}><CardArt asset={asset} size="lg"/><div className="asset-card-body"><div className="asset-labels"><Chip tone="neutral">{asset.setCode}</Chip>{asset.language && asset.language !== 'English' && <Chip tone={asset.language === 'Japanese' ? 'violet' : asset.language === 'French' ? 'azure' : asset.language === 'Chinese' ? 'gold' : asset.language === 'Korean' ? 'blue' : 'neutral'}>{asset.language}</Chip>}{asset.variant !== 'Standard' && <Chip tone="gold">{asset.variant}</Chip>}{asset.loan && <Chip tone={asset.loan.role === 'lender' ? 'blue' : 'gold'}>{asset.loan.role === 'lender' ? 'Lent' : 'Borrowed'}</Chip>}</div><h3>{asset.name}</h3><p>{asset.number ?? asset.productType} · {asset.rarity}</p>{asset.loan ? <div className="loan-card-info"><div><span>{asset.loan.role === 'lender' ? 'Lent to: ' : 'Original owner: '}</span><strong>{asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}</strong></div><div><span>{asset.loan.role === 'lender' ? 'Lent on: ' : 'Borrowed on: '}</span><strong>{new Date(asset.loan.lentAt).toLocaleDateString()}</strong></div><div><span>Start value: </span><em>{formatMoney(asset.loan.lentValueAmount, 'EUR')}</em></div></div> : <div className="asset-price"><span><strong>{formatMoney(assetUnitPrice(asset), market)}</strong><small>Unit reference</small></span><Trend value={asset.change[market]['1M']} /></div>}<footer><span>Qty <strong>{asset.quantity}</strong></span><span>{asset.loan ? (asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? '✓ Return confirmed' : 'Awaiting return') : (asset.loan.borrowerReturned ? '✓ Return confirmed' : 'Awaiting return')) : <>Total <strong>{formatMoney(assetUnitPrice(asset) === null ? null : assetUnitPrice(asset)! * asset.quantity, market)}</strong></>}</span></footer>{!asset.loan && assetUnitPrice(asset) === null && <div className="missing-price"><Icon name="info"/>Market price unavailable</div>}</div></button>)}</div>
       : <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Item</th><th>Set / number</th><th>Details</th><th>Qty</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Lent value' : 'Unit value'}</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Loan status' : '1M change'}</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Counterparty' : 'Total'}</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((asset) => <tr key={asset.id} onClick={() => openAsset(asset)}><td><span className="table-item"><CardArt asset={asset} size="xs"/><strong>{asset.name}</strong></span></td><td>{asset.setCode}<small>{asset.number ?? asset.productType}</small></td><td>{asset.variant}<small>{asset.loan ? `Lent ${new Date(asset.loan.lentAt).toLocaleDateString()}` : `${asset.condition} · ${asset.language}`}</small></td><td>{asset.quantity}</td><td>{asset.loan ? formatMoney(asset.loan.lentValueAmount, 'EUR') : formatMoney(assetUnitPrice(asset), market)}</td><td>{asset.loan ? <Chip tone={asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? 'neutral' : 'blue') : (asset.loan.borrowerReturned ? 'neutral' : 'gold')}>{asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? 'Confirmed' : 'Lent out') : (asset.loan.borrowerReturned ? 'Confirmed' : 'Borrowed')}</Chip> : <Trend value={asset.change[market]['1M']}/>}</td><td>{asset.loan ? <strong>{asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}</strong> : <strong>{formatMoney(assetUnitPrice(asset) === null ? null : assetUnitPrice(asset)! * asset.quantity, market)}</strong>}</td><td><Icon name="chevron"/></td></tr>)}</tbody></table></div>}
     <AssetDetailModal
       asset={selected}

@@ -412,13 +412,21 @@ input:disabled { background: #efefeb; color: var(--subtle); }
 .asset-card p { margin-top: 3px; color: var(--muted); font-size: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .asset-price { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e9e7e1; display: flex; align-items: flex-start; justify-content: space-between; }
 .asset-price > span { display: grid; }.asset-price strong { font-size: 13px; }.asset-price small { color: var(--subtle); font-size: 7px; }
-.asset-card footer { margin-top: 9px; display: flex; justify-content: space-between; color: var(--muted); font-size: 7px; }
-.asset-card footer strong { color: var(--ink); font-size: 8px; }
+.asset-card footer { margin-top: 9px; display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 10px; }
+.asset-card footer strong { color: var(--ink); font-size: 11px; }
+.asset-card footer .asset-qty { font-size: 12px; font-weight: 600; color: var(--muted); }
+.asset-card footer .asset-qty strong { font-size: 14px; font-weight: 800; color: var(--ink); }
+.asset-card.loan-return-pending { border: 2px solid var(--green); background: linear-gradient(180deg, #f3faf6 0%, var(--paper) 100%); box-shadow: 0 0 0 3px rgba(57, 124, 101, 0.14), var(--shadow-md); }
+.asset-card.loan-return-pending:hover { border-color: var(--green); }
+.loan-confirm-callout { color: var(--green); font-weight: 700; font-size: 11px; }
 .missing-price { position: absolute; inset: auto 0 0; min-height: 38px; display: flex; align-items: center; gap: 5px; color: #8a6729; background: rgba(255,249,234,.95); font-size: 8px; font-weight: 700; }
 .asset-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); box-shadow: var(--shadow-sm); }
 .asset-table { width: 100%; border-collapse: collapse; min-width: 900px; }
 .asset-table th { height: 39px; padding: 0 11px; text-align: left; color: var(--subtle); background: #f6f4ef; font-size: 7px; text-transform: uppercase; letter-spacing: .07em; border-bottom: 1px solid var(--line); }
 .asset-table td { padding: 9px 11px; font-size: 9px; border-bottom: 1px solid #ebe9e4; cursor: pointer; }
+.asset-table td.table-qty strong { font-size: 13px; font-weight: 800; color: var(--ink); }
+.asset-table tbody tr.loan-return-pending { background: #eef7f2; box-shadow: inset 3px 0 0 var(--green); }
+.asset-table tbody tr.loan-return-pending:hover { background: #e3f2ea; }
 .asset-table tr:last-child td { border: 0; }
 .asset-table tbody tr:hover { background: #faf8f4; }
 .asset-table td small { display: block; color: var(--subtle); font-size: 7px; margin-top: 2px; }

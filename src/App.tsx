@@ -317,7 +317,10 @@ export default function App({ identity, guest }: AppProps = {}) {
     if (identity && path === '/' && previousPath !== '/') {
       void productionActivity.refresh();
     }
-  }, [identity, path, productionActivity.refresh]);
+    if (identity && path.split('?')[0].split('#')[0] === '/collection' && previousPath !== path) {
+      void productionCommunityTrading.refresh();
+    }
+  }, [identity, path, productionActivity.refresh, productionCommunityTrading.refresh]);
   const assets = identity ? productionCollection.assets : isGuest ? [] : demoAssets;
   const [market, setMarket] = useState<Market>(() => identity?.profileSettings?.primaryMarket
     ?? (isGuest ? 'cardmarket' : readDemoProfileSettingsV5(localStorage, {
@@ -463,31 +466,36 @@ export default function App({ identity, guest }: AppProps = {}) {
     return <AuthPage onSignIn={signIn} />;
   }
 
+  const cleanPath = path.split('?')[0].split('#')[0];
+  const pathQuery = path.includes('?')
+    ? path.slice(path.indexOf('?'))
+    : (typeof window !== 'undefined' ? window.location.search : '');
+  const requestedCollectionTab = new URLSearchParams(pathQuery).get('tab') ?? undefined;
   const visibleNavItems = isGuest ? guestNavItems : navItems;
-  const activeNavPath = resolveActiveNavPathV2(path, visibleNavItems.map((item) => item.path), isGuest ? '/cards' : '/dashboard');
-  const title = path === '/cards' ? ['Browse the card catalog', 'Explore every sourced printing and current market reference without an account']
-    : path.startsWith('/collection/add') ? ['Add to collection', 'Search the catalog or add a sealed product']
-    : path.startsWith('/collection') ? ['Your collection', 'Private by default · only you can see portfolio details']
-    : path === '/market-comparison' ? ['Market comparison', 'Find the largest exact-printing price ratios across Cardmarket and TCGplayer']
-    : path.startsWith('/stores/') ? ['Store profile', 'Discover the community behind your local game store']
-    : path === '/stores' ? ['Find your local harbor', 'Stores, communities, and local trading — all in one place']
-    : path.startsWith('/communities/') ? ['Community', 'A private space for verified local collectors']
-    : path === '/communities' ? ['Your communities', 'Trade and connect where you play']
-    : path.startsWith('/messages/') || path === '/messages' ? ['Private messages', 'Available only between collectors who share a community']
-    : path === '/settings' ? ['Profile & settings', 'Control your market, privacy, and notifications']
-    : path === '/legal' || path === '/terms' || path === '/privacy' || path === '/cookies' || path === '/impressum' ? ['Legal & Compliance', 'Terms of service, GDPR privacy policy, client storage disclosures, and statutory notices']
-    : path === '/inventory' ? (isPlatformAdministrator ? ['Catalog inventory & diagnostics', 'Review cards, sealed products, and resolve errors'] : ['Access restricted', 'Platform administration only'])
-    : path === '/store-admin' ? [isPlatformAdministrator ? 'Store approvals' : isApprovedStoreAdministrator ? 'Store administration' : 'Register your store', isPlatformAdministrator ? 'Review store applications and protect community access' : 'Manage store identity and community access after approval']
-    : path === '/scan' ? ['Scan a store code', 'Join a community while you are physically at the store']
-    : path.startsWith('/join/') ? ['Join community', 'Confirm the store you are visiting']
+  const activeNavPath = resolveActiveNavPathV2(cleanPath, visibleNavItems.map((item) => item.path), isGuest ? '/cards' : '/dashboard');
+  const title = cleanPath === '/cards' ? ['Browse the card catalog', 'Explore every sourced printing and current market reference without an account']
+    : cleanPath.startsWith('/collection/add') ? ['Add to collection', 'Search the catalog or add a sealed product']
+    : cleanPath.startsWith('/collection') ? ['Your collection', 'Private by default · only you can see portfolio details']
+    : cleanPath === '/market-comparison' ? ['Market comparison', 'Find the largest exact-printing price ratios across Cardmarket and TCGplayer']
+    : cleanPath.startsWith('/stores/') ? ['Store profile', 'Discover the community behind your local game store']
+    : cleanPath === '/stores' ? ['Find your local harbor', 'Stores, communities, and local trading — all in one place']
+    : cleanPath.startsWith('/communities/') ? ['Community', 'A private space for verified local collectors']
+    : cleanPath === '/communities' ? ['Your communities', 'Trade and connect where you play']
+    : cleanPath.startsWith('/messages/') || cleanPath === '/messages' ? ['Private messages', 'Available only between collectors who share a community']
+    : cleanPath === '/settings' ? ['Profile & settings', 'Control your market, privacy, and notifications']
+    : cleanPath === '/legal' || cleanPath === '/terms' || cleanPath === '/privacy' || cleanPath === '/cookies' || cleanPath === '/impressum' ? ['Legal & Compliance', 'Terms of service, GDPR privacy policy, client storage disclosures, and statutory notices']
+    : cleanPath === '/inventory' ? (isPlatformAdministrator ? ['Catalog inventory & diagnostics', 'Review cards, sealed products, and resolve errors'] : ['Access restricted', 'Platform administration only'])
+    : cleanPath === '/store-admin' ? [isPlatformAdministrator ? 'Store approvals' : isApprovedStoreAdministrator ? 'Store administration' : 'Register your store', isPlatformAdministrator ? 'Review store applications and protect community access' : 'Manage store identity and community access after approval']
+    : cleanPath === '/scan' ? ['Scan a store code', 'Join a community while you are physically at the store']
+    : cleanPath.startsWith('/join/') ? ['Join community', 'Confirm the store you are visiting']
     : ['Portfolio overview', `Welcome back, ${profileName} — your collection moved today`];
 
-  const page = path === '/cards'
+  const page = cleanPath === '/cards'
     ? <AddItemsPage key={`cards:${identity?.userId ?? (isGuest ? 'guest-v4' : 'demo')}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} browseOnly={isGuest} onRequestAuthentication={guest?.onRequestAuthentication} priceHistory={cardPriceHistory} />
-    : path.startsWith('/collection/add')
+    : cleanPath.startsWith('/collection/add')
     ? <AddItemsPage key={`add-items:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} />
-    : path === '/collection'
-      ? <CollectionPage key={`collection:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} productionTrading={identity ? productionCommunityTrading : undefined} currentUserId={identity?.userId} />
+    : cleanPath === '/collection'
+      ? <CollectionPage key={`collection:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} productionTrading={identity ? productionCommunityTrading : undefined} currentUserId={identity?.userId} requestedTab={requestedCollectionTab} />
       : path === '/market-comparison'
         ? <MarketComparisonPage market={market} priceHistory={cardPriceHistory} />
       : path === '/stores'
@@ -749,6 +757,7 @@ function CollectionPage({
   priceHistory,
   productionTrading,
   currentUserId,
+  requestedTab,
 }: {
   assets: DemoAsset[];
   setAssets: (assets: DemoAsset[]) => void;
@@ -760,8 +769,18 @@ function CollectionPage({
   priceHistory?: UserCardPriceHistory;
   productionTrading?: ProductionCommunityTradingRuntimeV6;
   currentUserId?: string;
+  requestedTab?: string;
 }) {
-  const [tab, setTab] = useState<CollectionTab>('card');
+  const [tab, setTab] = useState<CollectionTab>(() => (
+    requestedTab === 'card' || requestedTab === 'sealed' || requestedTab === 'lent' || requestedTab === 'borrowed'
+      ? requestedTab
+      : 'card'
+  ));
+  useEffect(() => {
+    if (requestedTab === 'card' || requestedTab === 'sealed' || requestedTab === 'lent' || requestedTab === 'borrowed') {
+      setTab(requestedTab);
+    }
+  }, [requestedTab]);
   const [view, setView] = useState<ViewMode>('grid');
   const [query, setQuery] = useState('');
   const [setFilter, setSetFilter] = useState('all');
@@ -996,8 +1015,26 @@ function CollectionPage({
     </section>
     {filtersOpen && <section className="filter-panel"><label>Set<select value={setFilter} onChange={(event) => setSetFilter(event.target.value)}><option value="all">All sets</option>{uniqueSets.map((set) => <option key={set}>{set}</option>)}</select></label><label>{tab === 'card' ? 'Rarity' : 'Product availability'}<select value={rarity} onChange={(event) => setRarity(event.target.value)}><option value="all">All</option>{rarities.map((value) => <option key={value}>{value}</option>)}</select></label><label>Condition<select><option>All conditions</option><option>Near Mint</option><option>Excellent</option></select></label><label>Language<select value={languageFilter} onChange={(event) => setLanguageFilter(event.target.value)}><option value="all">All languages</option><option value="English">English</option><option value="Japanese">Japanese</option><option value="French">French</option><option value="Chinese">Chinese</option><option value="Korean">Korean</option></select></label><Button variant="ghost" onClick={() => { setSetFilter('all'); setRarity('all'); setLanguageFilter('all'); }}>Clear filters</Button></section>}
     <div className="result-meta"><span><strong>{visible.length}</strong> {tab === 'card' ? 'card entries' : tab === 'sealed' ? 'sealed products' : tab === 'lent' ? 'lent cards' : 'borrowed cards'}</span><MarketDataBadge compact /></div>
-    {visible.length === 0 ? <EmptyState icon="search" title="No matching holdings" detail="Try removing a filter or search for another card." action={<Button variant="secondary" onClick={() => { setQuery(''); setSetFilter('all'); setRarity('all'); setLanguageFilter('all'); }}>Clear search</Button>} /> : view === 'grid' ? <div className="asset-grid">{visible.map((asset) => <button className="asset-card" key={asset.id} onClick={() => openAsset(asset)}><CardArt asset={asset} size="lg"/><div className="asset-card-body"><div className="asset-labels"><Chip tone="neutral">{asset.setCode}</Chip>{asset.language && asset.language !== 'English' && <Chip tone={asset.language === 'Japanese' ? 'violet' : asset.language === 'French' ? 'azure' : asset.language === 'Chinese' ? 'gold' : asset.language === 'Korean' ? 'blue' : 'neutral'}>{asset.language}</Chip>}{asset.variant !== 'Standard' && <Chip tone="gold">{asset.variant}</Chip>}{asset.loan && <Chip tone={asset.loan.role === 'lender' ? 'blue' : 'gold'}>{asset.loan.role === 'lender' ? 'Lent' : 'Borrowed'}</Chip>}</div><h3>{asset.name}</h3><p>{asset.number ?? asset.productType} · {asset.rarity}</p>{asset.loan ? <div className="loan-card-info"><div><span>{asset.loan.role === 'lender' ? 'Lent to: ' : 'Original owner: '}</span><strong>{asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}</strong></div><div><span>{asset.loan.role === 'lender' ? 'Lent on: ' : 'Borrowed on: '}</span><strong>{new Date(asset.loan.lentAt).toLocaleDateString()}</strong></div><div><span>Start value: </span><em>{formatMoney(asset.loan.lentValueAmount, 'EUR')}</em></div></div> : <div className="asset-price"><span><strong>{formatMoney(assetUnitPrice(asset), market)}</strong><small>Unit reference</small></span><Trend value={asset.change[market]['1M']} /></div>}<footer><span>Qty <strong>{asset.quantity}</strong></span><span>{asset.loan ? (asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? '✓ Return confirmed' : 'Awaiting return') : (asset.loan.borrowerReturned ? '✓ Return confirmed' : 'Awaiting return')) : <>Total <strong>{formatMoney(assetUnitPrice(asset) === null ? null : assetUnitPrice(asset)! * asset.quantity, market)}</strong></>}</span></footer>{!asset.loan && assetUnitPrice(asset) === null && <div className="missing-price"><Icon name="info"/>Market price unavailable</div>}</div></button>)}</div>
-      : <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Item</th><th>Set / number</th><th>Details</th><th>Qty</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Lent value' : 'Unit value'}</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Loan status' : '1M change'}</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Counterparty' : 'Total'}</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((asset) => <tr key={asset.id} onClick={() => openAsset(asset)}><td><span className="table-item"><CardArt asset={asset} size="xs"/><strong>{asset.name}</strong></span></td><td>{asset.setCode}<small>{asset.number ?? asset.productType}</small></td><td>{asset.variant}<small>{asset.loan ? `Lent ${new Date(asset.loan.lentAt).toLocaleDateString()}` : `${asset.condition} · ${asset.language}`}</small></td><td>{asset.quantity}</td><td>{asset.loan ? formatMoney(asset.loan.lentValueAmount, 'EUR') : formatMoney(assetUnitPrice(asset), market)}</td><td>{asset.loan ? <Chip tone={asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? 'neutral' : 'blue') : (asset.loan.borrowerReturned ? 'neutral' : 'gold')}>{asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? 'Confirmed' : 'Lent out') : (asset.loan.borrowerReturned ? 'Confirmed' : 'Borrowed')}</Chip> : <Trend value={asset.change[market]['1M']}/>}</td><td>{asset.loan ? <strong>{asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}</strong> : <strong>{formatMoney(assetUnitPrice(asset) === null ? null : assetUnitPrice(asset)! * asset.quantity, market)}</strong>}</td><td><Icon name="chevron"/></td></tr>)}</tbody></table></div>}
+    {visible.length === 0 ? <EmptyState icon="search" title="No matching holdings" detail="Try removing a filter or search for another card." action={<Button variant="secondary" onClick={() => { setQuery(''); setSetFilter('all'); setRarity('all'); setLanguageFilter('all'); }}>Clear search</Button>} /> : view === 'grid' ? <div className="asset-grid">{visible.map((asset) => {
+      const pendingLenderConfirmation = Boolean(
+        asset.loan
+        && asset.loan.role === 'lender'
+        && asset.loan.status === 'active'
+        && asset.loan.borrowerReturned
+        && !asset.loan.lenderReturned
+      );
+      return <button className={`asset-card${pendingLenderConfirmation ? ' loan-return-pending' : ''}`} key={asset.id} onClick={() => openAsset(asset)}><CardArt asset={asset} size="lg"/><div className="asset-card-body"><div className="asset-labels"><Chip tone="neutral">{asset.setCode}</Chip>{asset.language && asset.language !== 'English' && <Chip tone={asset.language === 'Japanese' ? 'violet' : asset.language === 'French' ? 'azure' : asset.language === 'Chinese' ? 'gold' : asset.language === 'Korean' ? 'blue' : 'neutral'}>{asset.language}</Chip>}{asset.variant !== 'Standard' && <Chip tone="gold">{asset.variant}</Chip>}{asset.loan && <Chip tone={asset.loan.role === 'lender' ? 'blue' : 'gold'}>{asset.loan.role === 'lender' ? 'Lent' : 'Borrowed'}</Chip>}{pendingLenderConfirmation && <Chip tone="positive">Return pending confirmation</Chip>}</div><h3>{asset.name}</h3><p>{asset.number ?? asset.productType} · {asset.rarity}</p>{asset.loan ? <div className="loan-card-info"><div><span>{asset.loan.role === 'lender' ? 'Lent to: ' : 'Original owner: '}</span><strong>{asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}</strong></div><div><span>{asset.loan.role === 'lender' ? 'Lent on: ' : 'Borrowed on: '}</span><strong>{new Date(asset.loan.lentAt).toLocaleDateString()}</strong></div><div><span>Start value: </span><em>{formatMoney(asset.loan.lentValueAmount, 'EUR')}</em></div></div> : <div className="asset-price"><span><strong>{formatMoney(assetUnitPrice(asset), market)}</strong><small>Unit reference</small></span><Trend value={asset.change[market]['1M']} /></div>}<footer><span className="asset-qty">Qty <strong>{asset.quantity}</strong></span>{asset.loan ? (asset.loan.role === 'lender' ? (pendingLenderConfirmation ? <span className="loan-confirm-callout">Borrower returned · Confirm</span> : asset.loan.lenderReturned ? <span>✓ Return confirmed</span> : null) : (asset.loan.borrowerReturned ? <span>✓ Return confirmed</span> : null)) : <span>Total <strong>{formatMoney(assetUnitPrice(asset) === null ? null : assetUnitPrice(asset)! * asset.quantity, market)}</strong></span>}</footer>{!asset.loan && assetUnitPrice(asset) === null && <div className="missing-price"><Icon name="info"/>Market price unavailable</div>}</div></button>;
+    })}</div>
+      : <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Item</th><th>Set / number</th><th>Details</th><th>Qty</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Lent value' : 'Unit value'}</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Loan status' : '1M change'}</th><th>{tab === 'lent' || tab === 'borrowed' ? 'Counterparty' : 'Total'}</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((asset) => {
+        const pendingLenderConfirmation = Boolean(
+          asset.loan
+          && asset.loan.role === 'lender'
+          && asset.loan.status === 'active'
+          && asset.loan.borrowerReturned
+          && !asset.loan.lenderReturned
+        );
+        return <tr key={asset.id} className={pendingLenderConfirmation ? 'loan-return-pending' : undefined} onClick={() => openAsset(asset)}><td><span className="table-item"><CardArt asset={asset} size="xs"/><strong>{asset.name}</strong></span></td><td>{asset.setCode}<small>{asset.number ?? asset.productType}</small></td><td>{asset.variant}<small>{asset.loan ? `Lent ${new Date(asset.loan.lentAt).toLocaleDateString()}` : `${asset.condition} · ${asset.language}`}</small></td><td className="table-qty"><strong>{asset.quantity}</strong></td><td>{asset.loan ? formatMoney(asset.loan.lentValueAmount, 'EUR') : formatMoney(assetUnitPrice(asset), market)}</td><td>{asset.loan ? <Chip tone={pendingLenderConfirmation ? 'positive' : asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? 'neutral' : 'blue') : (asset.loan.borrowerReturned ? 'neutral' : 'gold')}>{pendingLenderConfirmation ? 'Confirm return' : asset.loan.role === 'lender' ? (asset.loan.lenderReturned ? 'Confirmed' : 'Lent out') : (asset.loan.borrowerReturned ? 'Confirmed' : 'Borrowed')}</Chip> : <Trend value={asset.change[market]['1M']}/>}</td><td>{asset.loan ? <strong>{asset.loan.otherPartyUsername ? `@${asset.loan.otherPartyUsername}` : asset.loan.otherPartyName}</strong> : <strong>{formatMoney(assetUnitPrice(asset) === null ? null : assetUnitPrice(asset)! * asset.quantity, market)}</strong>}</td><td><Icon name="chevron"/></td></tr>;
+      })}</tbody></table></div>}
     <AssetDetailModal
       asset={selected}
       onClose={() => setSelected(null)}

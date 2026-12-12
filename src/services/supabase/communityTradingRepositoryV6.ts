@@ -232,7 +232,8 @@ export class SupabaseCommunityTradingRepositoryV6 {
         .select(`
           id,trade_post_id,community_id,lender_id,borrower_id,card_variant_id,
           condition,language,quantity,source_collection_item_id,lent_at,
-          lent_value_amount,lent_value_currency,lender_returned_at,borrower_returned_at,status,
+          lent_value_amount,lent_value_currency,lender_returned_at,borrower_returned_at,
+          return_note,last_return_decision,last_return_decision_at,status,
           card_variant:card_variants!community_card_loans_card_variant_id_fkey(
             external_identifiers,
             variant_name,
@@ -400,6 +401,15 @@ export class SupabaseCommunityTradingRepositoryV6 {
           lentValueCurrency: row.lent_value_currency || 'EUR',
           lenderReturned: Boolean(row.lender_returned_at),
           borrowerReturned: Boolean(row.borrower_returned_at),
+          returnNote: typeof row.return_note === 'string' && row.return_note.trim()
+            ? row.return_note.trim()
+            : undefined,
+          lastReturnDecision: row.last_return_decision === 'confirmed' || row.last_return_decision === 'denied'
+            ? row.last_return_decision
+            : undefined,
+          lastReturnDecisionAt: typeof row.last_return_decision_at === 'string'
+            ? row.last_return_decision_at
+            : undefined,
           status: row.status,
         });
       }
@@ -520,13 +530,30 @@ export class SupabaseCommunityTradingRepositoryV6 {
   async confirmCardReturn(
     loanId: string,
     expectedOwnerId: string,
+    note?: string,
   ): Promise<'fully_returned' | 'partially_returned'> {
     await requireAuthenticatedOwnerV3(this.client, expectedOwnerId, 'Confirm card return');
+    const trimmedNote = note?.trim() || null;
     const { data, error } = await this.client.rpc('confirm_card_return_v1', {
       p_loan_id: loanId,
+      p_note: trimmedNote,
     });
     if (error) throw databaseErrorV6('Confirm card return', error);
     return data === 'fully_returned' ? 'fully_returned' : 'partially_returned';
+  }
+
+  async denyCardReturn(
+    loanId: string,
+    expectedOwnerId: string,
+    note?: string,
+  ): Promise<void> {
+    await requireAuthenticatedOwnerV3(this.client, expectedOwnerId, 'Deny card return');
+    const trimmedNote = note?.trim() || null;
+    const { error } = await this.client.rpc('deny_card_return_v1', {
+      p_loan_id: loanId,
+      p_note: trimmedNote,
+    });
+    if (error) throw databaseErrorV6('Deny card return', error);
   }
 
   async subscribe(

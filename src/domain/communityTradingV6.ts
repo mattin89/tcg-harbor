@@ -34,6 +34,9 @@ export interface CardLoanSummary {
   readonly lentValueCurrency: string;
   readonly lenderReturned: boolean;
   readonly borrowerReturned: boolean;
+  readonly returnNote?: string;
+  readonly lastReturnDecision?: 'confirmed' | 'denied';
+  readonly lastReturnDecisionAt?: string;
   readonly status: 'active' | 'returned';
 }
 

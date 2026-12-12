@@ -67,6 +67,7 @@ import {
 import {
   applyLoansToAssets,
   confirmLoanReturn,
+  denyLoanReturn,
   filterAssetsByTab,
   loadLocalLoans,
   saveLocalLoans,
@@ -495,7 +496,7 @@ export default function App({ identity, guest }: AppProps = {}) {
     : cleanPath.startsWith('/collection/add')
     ? <AddItemsPage key={`add-items:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} />
     : cleanPath === '/collection'
-      ? <CollectionPage key={`collection:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? productionActivity.refresh : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} productionTrading={identity ? productionCommunityTrading : undefined} currentUserId={identity?.userId} requestedTab={requestedCollectionTab} />
+      ? <CollectionPage key={`collection:${identity?.userId ?? 'demo'}`} assets={assets} setAssets={setDemoAssets} productionCollection={identity ? productionCollection : undefined} onCollectionMutationCommitted={identity ? async () => { await Promise.all([productionActivity.refresh(), identity.onRefreshNotifications?.()]); } : undefined} market={market} navigate={navigate} notify={notify} priceHistory={cardPriceHistory} productionTrading={identity ? productionCommunityTrading : undefined} currentUserId={identity?.userId} requestedTab={requestedCollectionTab} />
       : path === '/market-comparison'
         ? <MarketComparisonPage market={market} priceHistory={cardPriceHistory} />
       : path === '/stores'
@@ -943,18 +944,18 @@ function CollectionPage({
     notify('Item details saved');
   };
 
-  const handleConfirmReturn = async (loanId: string) => {
+  const handleConfirmReturn = async (loanId: string, note?: string) => {
     try {
       let outcome: 'partially_returned' | 'fully_returned' = 'partially_returned';
       if (productionTrading) {
-        outcome = await productionTrading.confirmCardReturn(loanId);
+        outcome = await productionTrading.confirmCardReturn(loanId, note);
         await productionTrading.refresh();
         await onCollectionMutationCommitted?.();
       } else {
         const local = loadLocalLoans();
         const next = local.map((loan) => {
           if (loan.id !== loanId) return loan;
-          const res = confirmLoanReturn(loan, currentUserId ?? 'demo-user');
+          const res = confirmLoanReturn(loan, currentUserId ?? 'demo-user', note);
           if (res.isFullyReturned) outcome = 'fully_returned';
           return res.updatedLoan;
         });
@@ -962,13 +963,34 @@ function CollectionPage({
         setLocalLoansTick((prev) => prev + 1);
       }
       if (outcome === 'fully_returned') {
-        notify('Card returned to owner collection. Both players confirmed.');
+        notify('Card return confirmed and removed from Lent/Borrowed.');
       } else {
-        notify('Return confirmed. Waiting for peer confirmation.');
+        notify('Marked as returned. Waiting for lender confirmation.');
       }
       setSelected(null);
     } catch (reason) {
       notify(reason instanceof Error ? reason.message : 'Return could not be processed.');
+    }
+  };
+
+  const handleDenyReturn = async (loanId: string, note?: string) => {
+    try {
+      if (productionTrading) {
+        await productionTrading.denyCardReturn(loanId, note);
+        await productionTrading.refresh();
+        await onCollectionMutationCommitted?.();
+      } else {
+        const local = loadLocalLoans();
+        const next = local.map((loan) => (
+          loan.id === loanId ? denyLoanReturn(loan, currentUserId ?? 'demo-user', note) : loan
+        ));
+        saveLocalLoans(next);
+        setLocalLoansTick((prev) => prev + 1);
+      }
+      notify('Return denied. Borrower has been notified.');
+      setSelected(null);
+    } catch (reason) {
+      notify(reason instanceof Error ? reason.message : 'Return denial could not be saved.');
     }
   };
 
@@ -1052,6 +1074,7 @@ function CollectionPage({
       }}
       mutating={productionCollection?.mutating || productionTrading?.mutating}
       onConfirmReturn={handleConfirmReturn}
+      onDenyReturn={handleDenyReturn}
       currentUserId={currentUserId}
     />
     <Modal open={!!removeTarget} onClose={() => setRemoveTarget(null)} title="Remove from collection?" eyebrow="Confirmation required"><div className="confirmation"><span className="danger-icon"><Icon name="trash"/></span><p>This removes <strong>{removeTarget?.name}</strong> from the active collection. Its private acquisition and valuation history remains in your account audit trail.</p><div><Button variant="secondary" onClick={() => setRemoveTarget(null)}>Keep item</Button><Button variant="danger" disabled={productionCollection?.mutating} onClick={() => void confirmRemoval()}>Remove item</Button></div></div></Modal>

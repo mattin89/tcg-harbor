@@ -227,7 +227,7 @@ describe('Card Borrowing and Lending End-to-End Workflow', () => {
     expect(borrowedCards[0].loan?.role).toBe('borrower');
   });
 
-  it('restores card to original collection only after BOTH players click Returned', () => {
+  it('allows borrower-initiated return -> lender confirm/deny, and immediate lender return closing both accounts', () => {
     const borrowPost: CommunityTradePostV6 = {
       id: 'post-borrow-zoro',
       communityId: 'store-1',
@@ -273,11 +273,11 @@ describe('Card Borrowing and Lending End-to-End Workflow', () => {
       lentValueAmount: 32.5,
     });
 
-    // Step 1: Only Lender Bob clicks "Returned"
-    const step1 = confirmLoanReturn(loan, 'lender-bob');
+    // Step 1: Borrower Alice clicks "Returned"
+    const step1 = confirmLoanReturn(loan, 'borrower-alice');
     expect(step1.isFullyReturned).toBe(false);
-    expect(step1.updatedLoan.lenderReturned).toBe(true);
-    expect(step1.updatedLoan.borrowerReturned).toBe(false);
+    expect(step1.updatedLoan.borrowerReturned).toBe(true);
+    expect(step1.updatedLoan.lenderReturned).toBe(false);
     expect(step1.updatedLoan.status).toBe('active');
     loan = step1.updatedLoan;
 
@@ -289,15 +289,16 @@ describe('Card Borrowing and Lending End-to-End Workflow', () => {
     expect(filterAssetsByTab([lenderCardMid], 'card').length).toBe(0);
     expect(filterAssetsByTab([borrowerCardMid], 'borrowed').length).toBe(1);
 
-    // Step 2: Now Borrower Alice clicks "Returned"
-    const step2 = confirmLoanReturn(loan, 'borrower-alice');
+    // Step 2: Now Lender Bob confirms "Returned" (can also happen without borrower step)
+    const step2 = confirmLoanReturn(loan, 'lender-bob', 'Confirmed at Friday Night TCG');
     expect(step2.isFullyReturned).toBe(true);
     expect(step2.updatedLoan.lenderReturned).toBe(true);
     expect(step2.updatedLoan.borrowerReturned).toBe(true);
     expect(step2.updatedLoan.status).toBe('returned');
+    expect(step2.updatedLoan.returnNote).toBe('Confirmed at Friday Night TCG');
     loan = step2.updatedLoan;
 
-    // After both confirm:
+    // After lender confirms:
     // 1. Lender restores card to active collection
     const restoredLenderCard = restoreReturnedAsset(lenderCardMid);
     expect(restoredLenderCard.loan).toBeUndefined();

@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
   type AcquisitionLot,
   type DemoAsset,
@@ -445,7 +445,8 @@ export interface AssetDetailModalProps {
   readonly onRequestRemove?: (asset: DemoAsset) => void;
   readonly mutating?: boolean;
   readonly onNavigateToCollection?: () => void;
-  readonly onConfirmReturn?: (loanId: string) => Promise<void> | void;
+  readonly onConfirmReturn?: (loanId: string, note?: string) => Promise<void> | void;
+  readonly onDenyReturn?: (loanId: string, note?: string) => Promise<void> | void;
   readonly currentUserId?: string;
   readonly siblings?: readonly DemoAsset[];
   readonly hideTrendComparison?: boolean;
@@ -464,10 +465,15 @@ export function AssetDetailModal({
   mutating = false,
   onNavigateToCollection,
   onConfirmReturn,
+  onDenyReturn,
   currentUserId,
   siblings,
   hideTrendComparison = false,
 }: AssetDetailModalProps) {
+  const [returnNote, setReturnNote] = useState('');
+  useEffect(() => {
+    setReturnNote('');
+  }, [asset?.id, asset?.loan?.id]);
   if (!asset) return null;
   const effectiveSiblings = siblings ?? (asset.kind === 'card' ? getCardGroupArts(asset) : undefined);
   const cardmarketReference = resolveCardmarketArtworkReferenceV10(asset, effectiveSiblings);
@@ -558,6 +564,40 @@ export function AssetDetailModal({
 
   const activeUnitPrice = (isCmActive ? currentCardmarketPrice : currentTcgplayerPrice) || (asset.quote[market] ?? 0);
 
+  const loanActionButtons = asset.loan && asset.loan.status === 'active' && onConfirmReturn ? (
+    isLender ? (
+      <>
+        {peerConfirmedReturn && onDenyReturn && (
+          <Button
+            variant="danger"
+            disabled={mutating}
+            onClick={() => void onDenyReturn(asset.loan!.id, returnNote)}
+            icon="close"
+          >
+            Deny return
+          </Button>
+        )}
+        <Button
+          variant="primary"
+          disabled={mutating}
+          onClick={() => void onConfirmReturn(asset.loan!.id, returnNote)}
+          icon="check"
+        >
+          {peerConfirmedReturn ? 'Confirm return' : 'Mark as returned'}
+        </Button>
+      </>
+    ) : (
+      <Button
+        variant={hasConfirmedReturn ? 'secondary' : 'primary'}
+        disabled={mutating || hasConfirmedReturn}
+        onClick={() => void onConfirmReturn(asset.loan!.id)}
+        icon={hasConfirmedReturn ? 'check' : 'refresh'}
+      >
+        {hasConfirmedReturn ? 'Return confirmed' : 'Returned'}
+      </Button>
+    )
+  ) : null;
+
   return (
     <Modal
       open={!!asset}
@@ -635,12 +675,35 @@ export function AssetDetailModal({
                 </div>
               </div>
               <p className="loan-status-instruction">
-                {hasConfirmedReturn
-                  ? 'You confirmed this card as returned. Waiting for peer confirmation.'
-                  : peerConfirmedReturn
-                    ? 'Peer marked this card as returned. Click Returned below to complete return.'
-                    : 'Both players must click Returned before this card returns to the owner’s collection.'}
+                {isLender
+                  ? (peerConfirmedReturn
+                    ? 'The borrower marked this card as returned. Confirm or deny the return below (optional note).'
+                    : 'As the lender, you can mark and confirm this card as returned at any time without waiting for the borrower.')
+                  : (hasConfirmedReturn
+                    ? 'You marked this card as returned. Waiting for the lender to confirm.'
+                    : 'Click Returned once you have handed this card back to the owner. The lender can then confirm or deny the return.')}
               </p>
+              {asset.loan.lastReturnDecision === 'denied' && (
+                <div className="loan-denied-banner" role="status">
+                  <strong>Previous return request was denied</strong>
+                  {asset.loan.returnNote && <p>{asset.loan.returnNote}</p>}
+                </div>
+              )}
+              {isLender && asset.loan.status === 'active' && (onConfirmReturn || onDenyReturn) && (
+                <label className="loan-return-note-box">
+                  <span>Return note (optional)</span>
+                  <textarea
+                    aria-label="Return note"
+                    value={returnNote}
+                    onChange={(event) => setReturnNote(event.target.value)}
+                    placeholder={peerConfirmedReturn
+                      ? 'Add a note when confirming or denying return…'
+                      : 'Optional note when marking card as returned…'}
+                    maxLength={500}
+                    rows={2}
+                  />
+                </label>
+              )}
             </div>
           )}
           {asset.kind === 'sealed' && asset.imageSourceRelationship === 'contained-unit' && (
@@ -811,16 +874,7 @@ export function AssetDetailModal({
                 </div>
               )}
               <div className="modal-actions">
-                {asset.loan && onConfirmReturn && (
-                  <Button
-                    variant={hasConfirmedReturn ? 'secondary' : 'primary'}
-                    disabled={mutating || hasConfirmedReturn}
-                    onClick={() => void onConfirmReturn(asset.loan!.id)}
-                    icon={hasConfirmedReturn ? 'check' : 'refresh'}
-                  >
-                    {hasConfirmedReturn ? 'Return confirmed' : 'Returned'}
-                  </Button>
-                )}
+                {loanActionButtons}
                 {!asset.loan && (
                   <Button variant="danger" disabled={mutating} onClick={() => onRequestRemove?.(asset)} icon="trash">Remove</Button>
                 )}
@@ -839,16 +893,7 @@ export function AssetDetailModal({
                 </div>
               )}
               <div className="modal-actions">
-                {asset.loan && onConfirmReturn && (
-                  <Button
-                    variant={hasConfirmedReturn ? 'secondary' : 'primary'}
-                    disabled={mutating || hasConfirmedReturn}
-                    onClick={() => void onConfirmReturn(asset.loan!.id)}
-                    icon={hasConfirmedReturn ? 'check' : 'refresh'}
-                  >
-                    {hasConfirmedReturn ? 'Return confirmed' : 'Returned'}
-                  </Button>
-                )}
+                {loanActionButtons}
                 <Button variant="secondary" onClick={onClose}>Close</Button>
                 {onNavigateToCollection && (
                   <Button onClick={onNavigateToCollection} icon="collection">Open in collection</Button>

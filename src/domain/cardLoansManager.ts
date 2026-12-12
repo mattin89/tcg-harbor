@@ -269,22 +269,61 @@ export function applyLoansToAssets(
 export function confirmLoanReturn(
   loan: CardLoanSummary,
   callerUserId: string,
+  note?: string,
 ): { readonly updatedLoan: CardLoanSummary; readonly isFullyReturned: boolean } {
   const isLender = callerUserId === loan.lenderId;
   const isBorrower = callerUserId === loan.borrowerId;
+  const trimmedNote = note?.trim() ? note.trim().slice(0, 500) : undefined;
 
-  const lenderReturned = isLender ? true : loan.lenderReturned;
+  if (isLender) {
+    const updatedLoan: CardLoanSummary = {
+      ...loan,
+      lenderReturned: true,
+      returnNote: trimmedNote ?? loan.returnNote,
+      lastReturnDecision: 'confirmed',
+      lastReturnDecisionAt: new Date().toISOString(),
+      status: 'returned',
+    };
+    return { updatedLoan, isFullyReturned: true };
+  }
+
   const borrowerReturned = isBorrower ? true : loan.borrowerReturned;
-  const isFullyReturned = lenderReturned && borrowerReturned;
+  const isFullyReturned = Boolean(loan.lenderReturned && borrowerReturned);
 
   const updatedLoan: CardLoanSummary = {
     ...loan,
-    lenderReturned,
     borrowerReturned,
+    ...(isBorrower
+      ? {
+          returnNote: undefined,
+          lastReturnDecision: undefined,
+          lastReturnDecisionAt: undefined,
+        }
+      : {}),
     status: isFullyReturned ? 'returned' : 'active',
   };
 
   return { updatedLoan, isFullyReturned };
+}
+
+export function denyLoanReturn(
+  loan: CardLoanSummary,
+  callerUserId: string,
+  note?: string,
+): CardLoanSummary {
+  if (callerUserId !== loan.lenderId || loan.status !== 'active') {
+    return loan;
+  }
+  const trimmedNote = note?.trim() ? note.trim().slice(0, 500) : undefined;
+  return {
+    ...loan,
+    borrowerReturned: false,
+    lenderReturned: false,
+    returnNote: trimmedNote,
+    lastReturnDecision: 'denied',
+    lastReturnDecisionAt: new Date().toISOString(),
+    status: 'active',
+  };
 }
 
 export function restoreReturnedAsset(asset: DemoAsset): DemoAsset {

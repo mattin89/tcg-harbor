@@ -9,6 +9,7 @@ import {
 } from '../../domain/communityTradingV6';
 import {
   confirmLoanReturn,
+  denyLoanReturn,
   loadLocalLoans,
   saveLocalLoans,
 } from '../../domain/cardLoansManager';
@@ -36,7 +37,8 @@ export interface ProductionCommunityTradingRuntimeV6 {
   readonly setStatus: (tradePostId: string, status: CommunityTradeStatusV6) => Promise<void>;
   readonly offerToLend: (tradePostId: string, collectionItemId?: string) => Promise<void>;
   readonly acceptLendingOffer: (offerId: string, tradePostId: string, lentValueAmount?: number) => Promise<void>;
-  readonly confirmCardReturn: (loanId: string) => Promise<'fully_returned' | 'partially_returned'>;
+  readonly confirmCardReturn: (loanId: string, note?: string) => Promise<'fully_returned' | 'partially_returned'>;
+  readonly denyCardReturn: (loanId: string, note?: string) => Promise<void>;
   readonly clearError: () => void;
 }
 
@@ -246,15 +248,16 @@ export function useProductionCommunityTradingV6(
 
   const confirmCardReturn = useCallback(async (
     loanId: string,
+    note?: string,
   ): Promise<'fully_returned' | 'partially_returned'> => {
     if (repository && enabled && ownerId) {
-      return mutate((expectedOwnerId) => repository.confirmCardReturn(loanId, expectedOwnerId));
+      return mutate((expectedOwnerId) => repository.confirmCardReturn(loanId, expectedOwnerId, note));
     }
     let outcome: 'fully_returned' | 'partially_returned' = 'partially_returned';
     setLoans((prev) => {
       const next = prev.map((loan) => {
         if (loan.id !== loanId) return loan;
-        const res = confirmLoanReturn(loan, ownerId ?? 'demo-user');
+        const res = confirmLoanReturn(loan, ownerId ?? 'demo-user', note);
         if (res.isFullyReturned) outcome = 'fully_returned';
         return res.updatedLoan;
       });
@@ -262,6 +265,23 @@ export function useProductionCommunityTradingV6(
       return next;
     });
     return outcome;
+  }, [enabled, mutate, ownerId, repository]);
+
+  const denyCardReturn = useCallback(async (
+    loanId: string,
+    note?: string,
+  ): Promise<void> => {
+    if (repository && enabled && ownerId) {
+      await mutate((expectedOwnerId) => repository.denyCardReturn(loanId, expectedOwnerId, note));
+      return;
+    }
+    setLoans((prev) => {
+      const next = prev.map((loan) => (
+        loan.id === loanId ? denyLoanReturn(loan, ownerId ?? 'demo-user', note) : loan
+      ));
+      saveLocalLoans(next);
+      return next;
+    });
   }, [enabled, mutate, ownerId, repository]);
 
   const ownerReady = Boolean(enabled && ownerId && loadedOwnerId === ownerId);
@@ -327,6 +347,7 @@ export function useProductionCommunityTradingV6(
     offerToLend,
     acceptLendingOffer,
     confirmCardReturn,
+    denyCardReturn,
     clearError: () => setError(null),
   };
 }

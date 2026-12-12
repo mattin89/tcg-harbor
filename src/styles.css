@@ -619,6 +619,47 @@ input:disabled { background: #efefeb; color: var(--subtle); }
   line-height: 1.4;
 }
 
+.loan-denied-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--red-soft, #f9e9e7);
+  border: 1px solid #e7b9b7;
+  border-radius: 8px;
+  color: var(--red, #b94e4d);
+  font-size: 11px;
+}
+
+.loan-denied-banner p {
+  margin: 4px 0 0;
+  color: var(--ink, #1e293b);
+}
+
+.loan-return-note-box {
+  margin-top: 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.loan-return-note-box span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #64748b);
+}
+
+.loan-return-note-box textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #deddd8);
+  border-radius: 8px;
+  background: var(--surface, #ffffff);
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink, #132130);
+  resize: vertical;
+}
+
 .loan-card-info {
   margin-top: 6px;
   display: grid;

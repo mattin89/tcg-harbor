@@ -6,6 +6,7 @@ import {
   confirmLoanReturn,
   createBorrowedAsset,
   createLoanFromOffer,
+  denyLoanReturn,
   filterAssetsByTab,
   markAssetAsLent,
   restoreReturnedAsset,
@@ -164,7 +165,7 @@ describe('cardLoansManager', () => {
     expect(filterAssetsByTab(pool, 'borrowed')).toEqual([borrowedAsset]);
   });
 
-  it('requires mutual two-party confirmation before completing return', () => {
+  it('supports borrower return request -> lender confirm/deny with note, and immediate lender return', () => {
     const loan = createLoanFromOffer({
       tradePost: dummyTradePost,
       offer: dummyOffer,
@@ -174,19 +175,38 @@ describe('cardLoansManager', () => {
       lentValueAmount: 65.5,
     });
 
-    // Step 1: Lender clicks Returned
-    const step1 = confirmLoanReturn(loan, 'user-lender');
-    expect(step1.updatedLoan.lenderReturned).toBe(true);
-    expect(step1.updatedLoan.borrowerReturned).toBe(false);
+    // Step 1: Borrower marks returned -> waits for lender confirm or deny
+    const step1 = confirmLoanReturn(loan, 'user-borrower');
+    expect(step1.updatedLoan.borrowerReturned).toBe(true);
+    expect(step1.updatedLoan.lenderReturned).toBe(false);
     expect(step1.isFullyReturned).toBe(false);
     expect(step1.updatedLoan.status).toBe('active');
 
-    // Step 2: Borrower clicks Returned
-    const step2 = confirmLoanReturn(step1.updatedLoan, 'user-borrower');
-    expect(step2.updatedLoan.lenderReturned).toBe(true);
-    expect(step2.updatedLoan.borrowerReturned).toBe(true);
-    expect(step2.isFullyReturned).toBe(true);
-    expect(step2.updatedLoan.status).toBe('returned');
+    // Step 2: Lender denies with note -> resets borrowerReturned and saves note
+    const denied = denyLoanReturn(step1.updatedLoan, 'user-lender', 'Card was not handed back yet');
+    expect(denied.borrowerReturned).toBe(false);
+    expect(denied.lenderReturned).toBe(false);
+    expect(denied.lastReturnDecision).toBe('denied');
+    expect(denied.returnNote).toBe('Card was not handed back yet');
+    expect(denied.status).toBe('active');
+
+    // Step 3: Borrower marks returned again, lender confirms with note
+    const step3 = confirmLoanReturn(denied, 'user-borrower');
+    expect(step3.updatedLoan.borrowerReturned).toBe(true);
+    expect(step3.updatedLoan.lastReturnDecision).toBeUndefined();
+    const confirmed = confirmLoanReturn(step3.updatedLoan, 'user-lender', 'Returned in NM condition');
+    expect(confirmed.isFullyReturned).toBe(true);
+    expect(confirmed.updatedLoan.status).toBe('returned');
+    expect(confirmed.updatedLoan.lastReturnDecision).toBe('confirmed');
+    expect(confirmed.updatedLoan.returnNote).toBe('Returned in NM condition');
+
+    // Lender can also mark returned directly without waiting for borrower
+    const directReturn = confirmLoanReturn(loan, 'user-lender', 'Handed back in person');
+    expect(directReturn.isFullyReturned).toBe(true);
+    expect(directReturn.updatedLoan.lenderReturned).toBe(true);
+    expect(directReturn.updatedLoan.borrowerReturned).toBe(false);
+    expect(directReturn.updatedLoan.status).toBe('returned');
+    expect(directReturn.updatedLoan.returnNote).toBe('Handed back in person');
   });
 
   it('restores the returned card to active collection preserving original history', () => {
